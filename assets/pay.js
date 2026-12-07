@@ -177,6 +177,9 @@ var NH_PAYMENTS = {
         btn.textContent = 'Pay with M-Pesa';
         btn.addEventListener('click', function () { open(p); });
         quoteBtn.parentNode.appendChild(btn);
+        // Priced items are paid online only: hide the WhatsApp button for them.
+        quoteBtn.style.display = 'none';
+        btn.style.marginLeft = '0';
       });
     })
     .catch(function () { /* backend unreachable: page simply shows quote buttons */ });

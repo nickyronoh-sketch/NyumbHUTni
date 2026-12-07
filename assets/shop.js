@@ -1,12 +1,12 @@
-/* NyumbHUTni — prices and "Buy on WhatsApp" on the Products page.
+/* NyumbHUTni — prices and WhatsApp buttons on the Products page.
  *
  * Prices come from the Products tab of the Google Sheet (any product with a price).
  * Change a price there and the website updates. Products without a price show
- * "Ask for price". The WhatsApp message includes the product name and price.
+ * "Ask for price" and an "Ask on WhatsApp" button.
  * If column E ("Old price") is higher than the price, the old price is shown crossed out.
  *
- * Online M-Pesa payment (pay.js) is separate: when it is switched on, a
- * "Pay with M-Pesa" button appears next to "Buy on WhatsApp".
+ * Online M-Pesa payment (pay.js) is separate: for products with a price it
+ * shows "Pay with M-Pesa" and hides the WhatsApp button.
  */
 window.NHShop = true;
 (function () {
@@ -15,6 +15,15 @@ window.NHShop = true;
   if (!cards.length) return;
 
   function fmt(n) { return 'KES ' + Number(n).toLocaleString('en-KE'); }
+
+  // Changes the button's words but keeps the WhatsApp icon.
+  function setLabel(btn, text) {
+    for (var i = btn.childNodes.length - 1; i >= 0; i--) {
+      var n = btn.childNodes[i];
+      if (n.nodeType === 3 && n.textContent.trim()) { n.textContent = ' ' + text; return; }
+    }
+    btn.appendChild(document.createTextNode(' ' + text));
+  }
 
   function show(prices) {
     cards.forEach(function (card) {
@@ -37,6 +46,9 @@ window.NHShop = true;
           encodeURIComponent('Hi NyumbHUTni, I would like to buy: ' + name + ' (' + fmt(p.price) + ')');
       } else {
         tag.innerHTML = '<span class="price-ask">Ask for price</span>';
+        setLabel(btn, 'Ask on WhatsApp');
+        btn.href = 'https://wa.me/' + WHATSAPP + '?text=' +
+          encodeURIComponent('Hi NyumbHUTni, could you tell me the price of: ' + name + '?');
       }
     });
   }

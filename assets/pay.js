@@ -134,8 +134,9 @@ var NH_PAYMENTS = {
             msg('ok', sponsorMode
               ? 'Thank you for your sponsorship! M-Pesa receipt: ' + res.receipt + '. Your reference is ' + orderId +
                 '. We will let you know when your sponsorship has been delivered.'
-              : 'Payment received. Thank you! M-Pesa receipt: ' + res.receipt +
-                '. Your order number is ' + orderId + '. We will call you to arrange delivery or collection.');
+              : 'Payment received. Thank you for shopping with NyumbHUTni! M-Pesa receipt: ' + res.receipt +
+                '. Order number: ' + orderId + '. Our team will contact you shortly by phone or WhatsApp to confirm delivery, ' +
+                'or you can pick up at our shop. Please keep this order number');
             document.dispatchEvent(new CustomEvent('nh:paid', { detail: { productId: current.id } }));
           } else if (res.status === 'FAILED') {
             clearInterval(pollTimer);

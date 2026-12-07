@@ -13,7 +13,7 @@ var NH_PAYMENTS = {
   // testOnly: true  -> buttons only appear when the page address ends in ?paytest
   //                    (e.g. nyumbhutni.co.ke/products.html?paytest), so customers don't see them yet.
   // testOnly: false -> buttons appear for everyone (use when going live).
-  testOnly: true
+  testOnly: false
 };
 
 (function () {

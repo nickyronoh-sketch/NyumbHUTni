@@ -39,7 +39,11 @@ var NH_PAYMENTS = {
     '.pay-msg.info{display:block;background:var(--blue-light)}' +
     '.pay-msg.ok{display:block;background:#e7f5e9;color:#1b5e20}' +
     '.pay-msg.err{display:block;background:#fdecea;color:#b71c1c}' +
-    '.pay-note{font-size:.85rem;color:var(--muted)}';
+    '.pay-note{font-size:.85rem;color:var(--muted)}' +
+    '.promo-row{display:flex;gap:8px;align-items:flex-end}.promo-row label{flex:1}' +
+    '.promo-row .btn{white-space:nowrap}' +
+    '.promo-msg{font-size:.85rem;margin:-4px 0 0}.promo-msg.ok{color:#1b5e20}.promo-msg.err{color:#b71c1c}' +
+    '.pay-was{text-decoration:line-through;color:var(--muted);font-weight:400;font-size:1rem;margin-right:6px}';
   var style = document.createElement('style');
   style.textContent = css;
   document.head.appendChild(style);
@@ -57,6 +61,9 @@ var NH_PAYMENTS = {
         '<label><span id="payQtyLabel">Quantity</span><input id="payQty" type="number" min="1" max="50" value="1" required /></label>' +
         '<label><span id="payNameLabel">Your name</span><input id="payName" type="text" maxlength="80" required /></label>' +
         '<label>M-Pesa phone number<input id="payPhone" type="tel" placeholder="0712 345 678" required /></label>' +
+        '<div class="promo-row" id="promoRow"><label>Promo code (optional)<input id="payPromo" type="text" maxlength="30" autocomplete="off" /></label>' +
+          '<button type="button" class="btn small" id="promoApply">Apply</button></div>' +
+        '<p class="promo-msg" id="promoMsg"></p>' +
         '<button type="submit" class="btn" id="paySubmit">Send M-Pesa prompt</button>' +
         '<p class="pay-note">You will receive a prompt on your phone. Enter your M-Pesa PIN to complete payment.</p>' +
       '</form>' +
@@ -65,13 +72,40 @@ var NH_PAYMENTS = {
   document.body.appendChild(overlay);
 
   var $ = function (id) { return document.getElementById(id); };
-  var current = null, pollTimer = null, prices = {}, sponsorMode = false;
+  var current = null, pollTimer = null, prices = {}, sponsorMode = false, promo = null;
 
   function fmt(n) { return 'KES ' + Number(n).toLocaleString('en-KE'); }
   function msg(type, text) { var m = $('payMsg'); m.className = 'pay-msg ' + type; m.textContent = text; }
   function updateTotal() {
     var q = Math.max(1, parseInt($('payQty').value, 10) || 1);
-    $('payTotal').textContent = 'Total: ' + fmt(current.price * q);
+    if (promo && promo.discount > 0) {
+      var unit = Math.max(1, current.price - promo.discount);
+      $('payTotal').innerHTML = 'Total: <span class="pay-was">' + fmt(current.price * q) + '</span>' + fmt(unit * q);
+    } else {
+      $('payTotal').textContent = 'Total: ' + fmt(current.price * q);
+    }
+  }
+
+  function promoMsg(type, text) { var m = $('promoMsg'); m.className = 'promo-msg ' + type; m.textContent = text; }
+
+  function applyPromo() {
+    var code = $('payPromo').value.trim();
+    promo = null;
+    if (!code) { promoMsg('', ''); updateTotal(); return; }
+    promoMsg('', 'Checking code…');
+    fetch(NH_PAYMENTS.endpoint + '?action=promo&code=' + encodeURIComponent(code) +
+      '&product=' + encodeURIComponent(current.id))
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if ($('payPromo').value.trim().toUpperCase() !== code.toUpperCase()) return; // code changed meanwhile
+        if (!res.ok) { promoMsg('err', res.error || 'That promo code is not valid.'); updateTotal(); return; }
+        promo = { code: res.code, discount: Number(res.discount) || 0 };
+        promoMsg('ok', promo.discount > 0
+          ? 'Code ' + promo.code + ' applied: ' + fmt(promo.discount) + ' off each item.'
+          : 'Code ' + promo.code + ' applied.');
+        updateTotal();
+      })
+      .catch(function () { promoMsg('err', 'Could not check the code. Please try again.'); });
   }
 
   function open(product, opts) {
@@ -82,6 +116,10 @@ var NH_PAYMENTS = {
     $('payNameLabel').textContent = sponsorMode ? 'Your name (sponsor)' : 'Your name';
     $('payProduct').textContent = product.name + ' — ' + fmt(product.price) + ' each';
     $('payQty').value = 1;
+    promo = null;
+    $('payPromo').value = '';
+    promoMsg('', '');
+    $('promoRow').style.display = sponsorMode ? 'none' : '';
     $('payForm').style.display = '';
     $('payMsg').className = 'pay-msg';
     $('paySubmit').disabled = false;
@@ -95,6 +133,9 @@ var NH_PAYMENTS = {
   overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   $('payQty').addEventListener('input', updateTotal);
+  $('promoApply').addEventListener('click', applyPromo);
+  $('payPromo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyPromo(); } });
+  $('payPromo').addEventListener('input', function () { if (promo) { promo = null; promoMsg('', ''); updateTotal(); } });
 
   $('payForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -107,7 +148,8 @@ var NH_PAYMENTS = {
         productId: current.id,
         qty: $('payQty').value,
         name: $('payName').value,
-        phone: $('payPhone').value
+        phone: $('payPhone').value,
+        promo: sponsorMode ? '' : $('payPromo').value.trim()
       })
     })
       .then(function (r) { return r.json(); })

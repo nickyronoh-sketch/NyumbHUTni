@@ -48,10 +48,49 @@ var NH_PAYMENTS = {
     '.pay-deliv .opt{display:flex;flex-direction:row;align-items:center;gap:8px;margin:4px 0;font-weight:400}' +
     '.pay-deliv .opt input{width:auto;margin:0}' +
     '.pay-deliv textarea{width:100%;min-height:60px;margin-top:6px;font:inherit;padding:8px;box-sizing:border-box}' +
+    '.promo-bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#1b5e20;color:#fff;' +
+      'padding:10px 40px 10px 16px;border-radius:24px;z-index:90;font-size:.95rem;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:calc(100% - 32px)}' +
+    '.promo-bar button{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-size:1.3rem;cursor:pointer}' +
     '.pay-was{text-decoration:line-through;color:var(--muted);font-weight:400;font-size:1rem;margin-right:6px}';
+  css += '.focus-bar{margin:24px auto 8px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}' +
+    '.focus-one .grid{display:block}.focus-one .card{max-width:440px;margin:0 auto}';
   var style = document.createElement('style');
   style.textContent = css;
   document.head.appendChild(style);
+
+  // ---------- Single-product view: products.html?item=water-filter ----------
+  // Shows only that product (for marketing links), with a button back to all products.
+  (function focusItem() {
+    var item = '';
+    try { item = (new URLSearchParams(window.location.search).get('item') || '').trim(); } catch (e) { return; }
+    if (!item) return;
+    var card = document.querySelector('[data-pay-id="' + item.replace(/[^a-z0-9-]/gi, '') + '"]');
+    var section = card && card.closest('section');
+    var main = section && section.parentElement;
+    if (!card || !main) return;
+    Array.prototype.forEach.call(main.children, function (el) {
+      if (el !== section) el.style.display = 'none';
+    });
+    Array.prototype.forEach.call(card.parentElement.children, function (el) {
+      if (el !== card) el.style.display = 'none';
+    });
+    var det = card.closest('details');
+    if (det) {
+      det.open = true;
+      var sum = det.querySelector('summary');
+      if (sum) sum.style.display = 'none';
+    }
+    section.classList.add('focus-one');
+    var bar = document.createElement('div');
+    bar.className = 'focus-bar';
+    var all = document.createElement('a');
+    all.className = 'btn small';
+    all.href = 'products.html';
+    all.textContent = '\u2190 See all products';
+    bar.appendChild(all);
+    section.insertBefore(bar, section.firstChild);
+    window.scrollTo(0, 0);
+  })();
 
   // ---------- Checkout window ----------
   var overlay = document.createElement('div');
@@ -84,6 +123,23 @@ var NH_PAYMENTS = {
   var $ = function (id) { return document.getElementById(id); };
   var current = null, pollTimer = null, prices = {}, sponsorMode = false, promo = null;
 
+  // A promo link like products.html?code=BECKY001 fills the code in automatically at checkout.
+  var linkCode = '';
+  try {
+    var q = new URLSearchParams(window.location.search);
+    linkCode = (q.get('code') || q.get('promo') || '').trim().toUpperCase().slice(0, 30);
+    if (linkCode) sessionStorage.setItem('nhPromo', linkCode);
+    else linkCode = sessionStorage.getItem('nhPromo') || '';
+  } catch (e) {}
+  if (linkCode && cards.length) {
+    var bar = document.createElement('div');
+    bar.className = 'promo-bar';
+    bar.innerHTML = 'Promo code <strong></strong> will be applied at checkout.<button type="button" aria-label="Close">&times;</button>';
+    bar.querySelector('strong').textContent = linkCode;
+    bar.querySelector('button').addEventListener('click', function () { bar.remove(); });
+    document.body.appendChild(bar);
+  }
+
   function fmt(n) { return 'KES ' + Number(n).toLocaleString('en-KE'); }
   function msg(type, text) { var m = $('payMsg'); m.className = 'pay-msg ' + type; m.textContent = text; }
   function updateTotal() {
@@ -108,7 +164,8 @@ var NH_PAYMENTS = {
 
   function promoMsg(type, text) { var m = $('promoMsg'); m.className = 'promo-msg ' + type; m.textContent = text; }
 
-  function applyPromo() {
+  function applyPromo(silent) {
+    silent = silent === true;
     var code = $('payPromo').value.trim();
     promo = null;
     if (!code) { promoMsg('', ''); updateTotal(); return; }
@@ -118,7 +175,11 @@ var NH_PAYMENTS = {
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if ($('payPromo').value.trim().toUpperCase() !== code.toUpperCase()) return; // code changed meanwhile
-        if (!res.ok) { promoMsg('err', res.error || 'That promo code is not valid.'); updateTotal(); return; }
+        if (!res.ok) {
+          if (silent) { $('payPromo').value = ''; promoMsg('', ''); } // link code doesn't cover this product
+          else promoMsg('err', res.error || 'That promo code is not valid.');
+          updateTotal(); return;
+        }
         promo = { code: res.code, discount: Number(res.discount) || 0 };
         promoMsg('ok', promo.discount > 0
           ? 'Code ' + promo.code + ' applied: ' + fmt(promo.discount) + ' off each item.'
@@ -140,6 +201,7 @@ var NH_PAYMENTS = {
     $('payPromo').value = '';
     promoMsg('', '');
     $('promoRow').style.display = sponsorMode ? 'none' : '';
+    if (linkCode && !sponsorMode) { $('payPromo').value = linkCode; applyPromo(true); }
     $('delivBox').style.display = sponsorMode ? 'none' : '';
     overlay.querySelector('input[name="payDeliv"][value="deliver"]').checked = true;
     updateDelivery();
@@ -156,7 +218,7 @@ var NH_PAYMENTS = {
   overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   $('payQty').addEventListener('input', updateTotal);
-  $('promoApply').addEventListener('click', applyPromo);
+  $('promoApply').addEventListener('click', function () { applyPromo(); });
   overlay.querySelectorAll('input[name="payDeliv"]').forEach(function (r) { r.addEventListener('change', updateDelivery); });
   $('payPromo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyPromo(); } });
   $('payPromo').addEventListener('input', function () { if (promo) { promo = null; promoMsg('', ''); updateTotal(); } });

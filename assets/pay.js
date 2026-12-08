@@ -43,6 +43,11 @@ var NH_PAYMENTS = {
     '.promo-row{display:flex;gap:8px;align-items:flex-end}.promo-row label{flex:1}' +
     '.promo-row .btn{white-space:nowrap}' +
     '.promo-msg{font-size:.85rem;margin:-4px 0 0}.promo-msg.ok{color:#1b5e20}.promo-msg.err{color:#b71c1c}' +
+    '.pay-deliv{border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:0}' +
+    '.pay-deliv legend{font-weight:600;padding:0 4px}' +
+    '.pay-deliv .opt{display:flex;flex-direction:row;align-items:center;gap:8px;margin:4px 0;font-weight:400}' +
+    '.pay-deliv .opt input{width:auto;margin:0}' +
+    '.pay-deliv textarea{width:100%;min-height:60px;margin-top:6px;font:inherit;padding:8px;box-sizing:border-box}' +
     '.pay-was{text-decoration:line-through;color:var(--muted);font-weight:400;font-size:1rem;margin-right:6px}';
   var style = document.createElement('style');
   style.textContent = css;
@@ -61,6 +66,11 @@ var NH_PAYMENTS = {
         '<label><span id="payQtyLabel">Quantity</span><input id="payQty" type="number" min="1" max="50" value="1" required /></label>' +
         '<label><span id="payNameLabel">Your name</span><input id="payName" type="text" maxlength="80" required /></label>' +
         '<label>M-Pesa phone number<input id="payPhone" type="tel" placeholder="0712 345 678" required /></label>' +
+        '<fieldset class="pay-deliv" id="delivBox"><legend>Delivery</legend>' +
+          '<label class="opt"><input type="radio" name="payDeliv" value="deliver" checked /> Deliver to me</label>' +
+          '<label class="opt"><input type="radio" name="payDeliv" value="pickup" /> I will pick up at the shop (B05, opposite NCPB Stores, Bomet)</label>' +
+          '<label id="locWrap">Delivery location<textarea id="payLoc" maxlength="200" placeholder="Town, area and a nearby landmark"></textarea></label>' +
+        '</fieldset>' +
         '<div class="promo-row" id="promoRow"><label>Promo code (optional)<input id="payPromo" type="text" maxlength="30" autocomplete="off" /></label>' +
           '<button type="button" class="btn small" id="promoApply">Apply</button></div>' +
         '<p class="promo-msg" id="promoMsg"></p>' +
@@ -84,6 +94,16 @@ var NH_PAYMENTS = {
     } else {
       $('payTotal').textContent = 'Total: ' + fmt(current.price * q);
     }
+  }
+
+  function delivery() {
+    var r = overlay.querySelector('input[name="payDeliv"]:checked');
+    return r ? r.value : 'deliver';
+  }
+  function updateDelivery() {
+    var d = delivery() === 'deliver';
+    $('locWrap').style.display = d ? '' : 'none';
+    $('payLoc').required = d && !sponsorMode;
   }
 
   function promoMsg(type, text) { var m = $('promoMsg'); m.className = 'promo-msg ' + type; m.textContent = text; }
@@ -120,6 +140,9 @@ var NH_PAYMENTS = {
     $('payPromo').value = '';
     promoMsg('', '');
     $('promoRow').style.display = sponsorMode ? 'none' : '';
+    $('delivBox').style.display = sponsorMode ? 'none' : '';
+    overlay.querySelector('input[name="payDeliv"][value="deliver"]').checked = true;
+    updateDelivery();
     $('payForm').style.display = '';
     $('payMsg').className = 'pay-msg';
     $('paySubmit').disabled = false;
@@ -134,11 +157,17 @@ var NH_PAYMENTS = {
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   $('payQty').addEventListener('input', updateTotal);
   $('promoApply').addEventListener('click', applyPromo);
+  overlay.querySelectorAll('input[name="payDeliv"]').forEach(function (r) { r.addEventListener('change', updateDelivery); });
   $('payPromo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyPromo(); } });
   $('payPromo').addEventListener('input', function () { if (promo) { promo = null; promoMsg('', ''); updateTotal(); } });
 
   $('payForm').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (!sponsorMode && delivery() === 'deliver' && $('payLoc').value.trim().length < 3) {
+      msg('err', 'Please tell us where to deliver: town, area and a landmark.');
+      $('payLoc').focus();
+      return;
+    }
     $('paySubmit').disabled = true;
     msg('info', 'Sending the M-Pesa prompt to your phone…');
     fetch(NH_PAYMENTS.endpoint, {
@@ -149,7 +178,9 @@ var NH_PAYMENTS = {
         qty: $('payQty').value,
         name: $('payName').value,
         phone: $('payPhone').value,
-        promo: sponsorMode ? '' : $('payPromo').value.trim()
+        promo: sponsorMode ? '' : $('payPromo').value.trim(),
+        delivery: sponsorMode ? '' : delivery(),
+        location: (sponsorMode || delivery() !== 'deliver') ? '' : $('payLoc').value.trim()
       })
     })
       .then(function (r) { return r.json(); })
